@@ -1,4 +1,4 @@
-"""Show what a company files: python3 tools/inspect.py TICKER [regex]
+"""Show what a company files: python3 tools/filings.py TICKER [regex]
 Lists every XBRL item matching the regex (default: debt, shares, revenue, operating income) with its latest values."""
 import os
 import re

@@ -102,8 +102,54 @@ class PointInTime:
 
 
 # ---------------------------------------------------------------- prices with splits and dividends
-def yahoo_history(sym, start=HISTORY_FROM):
+try:  # Yahoo turns away plain HTTP clients from data centres; yfinance connects like a browser. Only the weekly job needs it.
+    import yfinance as yf
+except ImportError:
+    yf = None
+
+
+def from_frame(df):
+    """yfinance's table (auto_adjust off, actions on) in this file's format, or None if it holds no prices."""
+    if df is None or len(df) == 0 or "Close" not in df:
+        return None
+    df = df[df["Close"].notna() & (df["Close"] > 0)]
+    if len(df) == 0:
+        return None
+    dates = [d.strftime("%Y-%m-%d") for d in df.index]
+    close = [float(x) for x in df["Close"]]
+    adj = [float(x) if x == x and x > 0 else c for x, c in zip(df["Adj Close"] if "Adj Close" in df else df["Close"], close)]
+    splits = []
+    if "Stock Splits" in df:
+        splits = [(d, float(r)) for d, r in zip(dates, df["Stock Splits"]) if r == r and r > 0 and r != 1]
+    keep = [i for i in range(len(dates)) if i == 0 or dates[i] > dates[i - 1]]
+    return {"dates": [dates[i] for i in keep], "close": [close[i] for i in keep], "adj": [adj[i] for i in keep],
+            "splits": splits, "currency": "USD"}
+
+
+def yf_batch(symbols, start=HISTORY_FROM):
+    """{symbol: history} for many symbols in one request."""
+    df = yf.download(symbols, start=start, auto_adjust=False, actions=True, group_by="ticker", threads=True,
+                     progress=False, timeout=60)
+    out = {}
+    for s in symbols:
+        try:
+            h = from_frame(df[s] if getattr(df.columns, "nlevels", 1) > 1 else df)
+        except Exception:  # noqa: BLE001
+            h = None
+        if h and len(h["dates"]) >= 30:
+            out[s] = h
+    return out
+
+
+def yahoo_history(sym, start=HISTORY_FROM, tries=4):
     """{dates, close (split-adjusted), adj (dividends too), splits [(date, ratio)], currency}"""
+    if yf is not None:
+        for attempt in range(tries):
+            h = yf_batch([sym], start).get(sym)
+            if h:
+                return h
+            time.sleep(5 + attempt * 10)
+        raise RuntimeError(f"{sym}: no prices from Yahoo")
     p1 = int(dt.datetime.fromisoformat(start).replace(tzinfo=dt.timezone.utc).timestamp())
     p2 = int(time.time()) + 86400
     last = None
@@ -266,7 +312,7 @@ def download(cache, cik, ticker):
                                      "filings": {"recent": {"form": sorted(set(forms))}}})
         if load(cache, "px", ticker) is None:
             YAHOO_RATE.wait()
-            save(cache, "px", ticker, yahoo_history(ticker))
+            save(cache, "px", ticker, yahoo_history(ticker, tries=1))
         return None
     except urllib.error.HTTPError as e:
         return f"HTTP {e.code}"
@@ -496,6 +542,22 @@ def main():
 
     print("Downloading facts, profiles and prices…", flush=True)
     failed = {}
+    if yf is not None:  # prices in batches first: far fewer requests than one per company
+        want = [by_cik[c][0] for c in ciks if load(a.cache, "px", by_cik[c][0]) is None]
+        for k in range(0, len(want), 80):
+            chunk = want[k:k + 80]
+            for attempt in range(3):
+                try:
+                    got = yf_batch(chunk)
+                    break
+                except Exception as e:  # noqa: BLE001
+                    print(f"  prices batch {k}: {str(e)[:80]}", flush=True)
+                    got = {}
+                    time.sleep(20 * (attempt + 1))
+            for sym, h in got.items():
+                save(a.cache, "px", sym, h)
+            print(f"  prices {min(k + 80, len(want))}/{len(want)}: {len(got)}/{len(chunk)} {time.time() - t0:.0f}s", flush=True)
+            time.sleep(2)
     with ThreadPoolExecutor(max_workers=6) as pool:
         futs = {pool.submit(download, a.cache, c, by_cik[c][0]): c for c in ciks}
         for k, f in enumerate(as_completed(futs), 1):
