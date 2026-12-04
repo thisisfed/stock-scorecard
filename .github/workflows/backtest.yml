@@ -1,0 +1,56 @@
+name: Back-test and screener data
+
+# Every Saturday: rescore the 1,000 largest companies on every quarter end since 2013 (point in time), measure what
+# their shares did next, and publish data/ for the back-test, screener and score-history pages. Free on GitHub Actions.
+on:
+  schedule:
+    - cron: "17 5 * * 6"
+  workflow_dispatch:
+    inputs:
+      max:
+        description: "Only the largest N companies, for a quick test (blank = all; quick runs on main aren't published)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backtest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      MAX: ${{ github.event.inputs.max }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install yfinance (Yahoo prices with splits and dividends)
+        run: pip install --quiet yfinance
+      - name: Unit tests
+        run: python3 tests/test_engine.py >/dev/null && python3 tests/test_backtest.py
+      - name: Back-test
+        env:
+          SEC_UA: ${{ secrets.SEC_UA }}
+        run: python3 tools/backtest.py ${MAX:+--max $MAX}
+      - name: Publish data/
+        if: ${{ env.MAX == '' || github.ref_name != 'main' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Back-test and screener data, $(date -u +'%d %m %Y')"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backtest-data
+          path: data/
+          retention-days: 7

@@ -19,7 +19,10 @@ def fetch(path):
         return e.code, e.read(), dict(e.headers), time.time() - t0
 
 
-for path, want in (("/", b"Stock Scorecard"), ("/AAPL", b"Stock Scorecard"), ("/favicon.svg", b"<svg")):
+for path, want in (("/", b"Stock Scorecard"), ("/AAPL", b"Stock Scorecard"), ("/favicon.svg", b"<svg"),
+                   ("/screener", b"/app.js"), ("/watchlist", b"/app.js"), ("/backtest", b"/app.js"), ("/app.js", b"backtestPage"),
+                   ("/vendor/lightweight-charts.js", b"Lightweight Charts"), ("/data/backtest.json", b"quintiles"),
+                   ("/data/screener.json", b"rows"), ("/data/scores/AAPL.json", b"rows")):
     st, body, h, s = fetch(path)
     ok = st == 200 and want in body
     fails += not ok
@@ -36,7 +39,7 @@ for t in ("AAPL", "JPM", "OPEN", "XOM", "RY", "NOPE123"):
         ok = st == 404 and "error" in j
         print(f"{'OK  ' if ok else 'FAIL'} {t:<8} {st} {s:.1f}s {j.get('error', '')[:70]}")
     else:
-        ok = st == 200 and j.get("score", {}).get("overall") is not None
+        ok = st == 200 and j.get("score", {}).get("overall") is not None and (t != "AAPL" or len(j.get("bars") or []) > 200)
         px = (j.get("price") or {}).get("source")
         print(f"{'OK  ' if ok else 'FAIL'} {t:<8} {st} {s:.1f}s score {j.get('score', {}).get('overall')} price from {px} "
               f"warnings {len(j.get('warnings', []))} cache: {h.get('x-vercel-cache', h.get('X-Vercel-Cache'))} {j.get('error', '')}")

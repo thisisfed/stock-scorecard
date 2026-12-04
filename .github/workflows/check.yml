@@ -28,7 +28,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Unit tests
-        run: python3 tests/test_engine.py && python3 tests/test_page.py
+        run: python3 tests/test_engine.py && python3 tests/test_page.py && python3 tests/test_backtest.py
       - name: Test the live site
         if: ${{ github.event.inputs.site }}
         run: python3 tools/smoke.py "${{ github.event.inputs.site }}"
@@ -42,7 +42,7 @@ jobs:
         if: ${{ github.event.inputs.inspect }}
         env:
           SEC_UA: ${{ secrets.SEC_UA }}
-        run: for t in ${{ github.event.inputs.inspect }}; do python3 tools/inspect.py "$t"; echo; done
+        run: for t in ${{ github.event.inputs.inspect }}; do python3 tools/filings.py "$t"; echo; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

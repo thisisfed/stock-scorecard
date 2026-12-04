@@ -221,4 +221,23 @@ assert abs(r11["facts"]["revenue_ttm"] - h1(2026) * 365 / E.days("2026-01-01", e
 assert abs(m11["rev_ttm_yoy"]["value"] - (h1(2026) / h1(2025) - 1)) < 1e-9 and abs(m11["op_margin"]["value"] - 0.2) < 1e-9
 assert any("year to date" in w for w in r11["warnings"])
 print("short filing history (year to date) OK")
+# daily bars for the trading chart: missing open/high/low filled from the close, high and low always contain the body
+rows = [(f"2026-01-{d:02d}", 10.0 + d, 11.0 + d, 9.0 + d, 10.5 + d, 1000 * d) for d in range(1, 29)]
+rows[3] = ("2026-01-04", None, None, None, 14.0, None)
+rows[5] = ("2026-01-06", 16.0, 15.0, 15.5, 17.0, 5)   # a bad bar: high below the close
+p = E.summarise_prices(rows, "USD", "test")
+assert p["price"] == 38.5 and len(p["bars"]) == 28 and p["bars"][3] == ["2026-01-04", 14.0, 14.0, 14.0, 14.0, 0]
+assert p["bars"][5][2] == 17.0 and p["bars"][5][3] == 15.5 and abs(p["change_1d"] - (38.5 / 37.5 - 1)) < 1e-12
+assert len(p["history"]) == 28 and p["history"][-1] == ["2026-01-28", 38.5]
+ev = E.results_dates({"filings": {"recent": {"form": ["8-K", "10-Q", "10-K", "10-Q", "10-Q/A"],
+                                                "filingDate": ["2099-01-05", "2099-01-04", "2099-01-03", "1990-01-01", "2099-01-02"],
+                                                "reportDate": ["", "2098-12-31", "2098-09-30", "1989-12-31", "2098-06-30"]}}})
+assert [e["form"] for e in ev] == ["10-Q", "10-K", "10-Q/A"] and ev[0]["period"] == "2098-12-31"
+assert E.results_dates({}) == [] and "bars" in r and r["price"] and "bars" not in r["price"]
+print("price bars and results dates OK")
+# a zero weighted share count in the filing (Fidelity National Financial, 2014): no crash, dilution left out
+zero = {"units": {"shares": [fact("2025-04-01", "2025-06-30", 100e6), fact("2026-04-01", end, 0.0)]}}
+r13 = E.build("ZERO", 1, "Zero", "NYSE", sub, variant(WeightedAverageNumberOfSharesOutstandingBasic=zero), px, [])
+assert "dilution_itm" not in {i["key"] for p in r13["score"]["pillars"] for i in p["metrics"]}
+print("zero share count OK")
 print("ALL OK")

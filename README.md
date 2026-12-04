@@ -1,7 +1,9 @@
 # Stock Scorecard
 
 Type a ticker, get an independent 0–10 score for the company, built on the spot from its SEC filings and its
-share price. Free to run: a static page plus a few small functions on Vercel's free Hobby plan.
+share price, with a candlestick chart and the company's score history. Screen the 1,000 largest US-listed companies,
+keep a watchlist, and see how the score has done since 2013 in a point-in-time back-test. Free to run: a static page,
+a few small functions on Vercel's free Hobby plan, and a weekly GitHub Actions job.
 
 Not investment advice: a structured summary of public numbers, not a forecast or a recommendation.
 
@@ -30,7 +32,27 @@ quarterly results with year-on-year arrows and sparklines, and the method with e
 | `/api/rules` | pillars, weights, grades and every threshold by industry, for the method block |
 | `/api/tickers` | the list behind the search suggestions |
 
-"Your recent scores" on the home page is kept in the visitor's own browser; nothing is stored on the server.
+| `/screener` | the 1,000 largest companies by public float, scored, filtered and sorted (from `data/screener.json`) |
+| `/watchlist` | the visitor's own list with live scores, kept in their browser |
+| `/backtest` | how the score has done since 2013 (from `data/backtest.json`) |
+
+The price chart is TradingView's open-source [Lightweight Charts](https://github.com/tradingview/lightweight-charts)
+(Apache 2.0, copied into `vendor/`): daily candles, volume, 50- and 200-day averages, RSI and markers for results filings.
+"Your recent scores" and the watchlist are kept in the visitor's own browser; nothing is stored on the server.
+
+## The back-test
+
+`tools/backtest.py` runs every Saturday on GitHub Actions (`.github/workflows/backtest.yml`) and commits `data/`,
+which redeploys the site. On every quarter end since May 2013 it scores the 1,000 largest companies by public float
+(as reported in annual reports already published by then) with the same engine as the live site, using only the
+figures each company had filed by that day: the SEC's data records when every figure was filed, so later
+restatements are ignored. Past share prices are put back into the share units the filings used, so splits don't
+distort market values. It then measures total returns over the next 3 and 12 months, and reports returns by grade and
+by score fifth, rank correlations (overall and by pillar) and equity curves against the S&P 500.
+
+Its main limit: companies since taken over or delisted have no free price history and drop out (about a fifth of each
+date's universe); the page says so. Prices come from Yahoo through `yfinance`, installed only in that job. Run it
+yourself with `pip install yfinance` and `SEC_UA="Jane Smith jane@example.com" python3 tools/backtest.py --max 50`.
 
 | Pillar | Weight | Measures |
 |---|---|---|
@@ -62,8 +84,9 @@ as a repository secret (**Settings → Secrets and variables → Actions**) for 
 SEC_UA="Jane Smith jane@example.com" python3 api/_engine.py AAPL NVDA KO
 python3 tests/test_engine.py           # checks with a made-up company, no network
 python3 tests/test_page.py             # link-preview tags and the method data
+python3 tests/test_backtest.py         # point-in-time cuts, split undoing and the statistics, no network
 python3 tools/fixtures.py              # made-up companies in out/ (DEMO, SHOP2, BANKX) to preview offline
-python3 tools/dev_server.py            # preview at http://127.0.0.1:8765/DEMO or /DEMO/vs/SHOP2
+python3 tools/dev_server.py            # preview at http://127.0.0.1:8765/DEMO, /DEMO/vs/SHOP2, /screener, /backtest
 npm install && node tools/og_preview.mjs DEMO SHOP2   # render a share image to out/
 ```
 
