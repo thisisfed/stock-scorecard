@@ -235,4 +235,9 @@ ev = E.results_dates({"filings": {"recent": {"form": ["8-K", "10-Q", "10-K", "10
 assert [e["form"] for e in ev] == ["10-Q", "10-K", "10-Q/A"] and ev[0]["period"] == "2098-12-31"
 assert E.results_dates({}) == [] and "bars" in r and r["price"] and "bars" not in r["price"]
 print("price bars and results dates OK")
+# a zero weighted share count in the filing (Fidelity National Financial, 2014): no crash, dilution left out
+zero = {"units": {"shares": [fact("2025-04-01", "2025-06-30", 100e6), fact("2026-04-01", end, 0.0)]}}
+r13 = E.build("ZERO", 1, "Zero", "NYSE", sub, variant(WeightedAverageNumberOfSharesOutstandingBasic=zero), px, [])
+assert "dilution_itm" not in {i["key"] for p in r13["score"]["pillars"] for i in p["metrics"]}
+print("zero share count OK")
 print("ALL OK")

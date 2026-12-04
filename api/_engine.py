@@ -771,7 +771,7 @@ def build(ticker, cik, name, exchange, sub, cf, px, warnings, fx=None):
     if bq and dq_:
         e0 = max(set(bq) & set(dq_), default=None)
         if e0 and ni and ni > 0:
-            r = dq_[e0] / bq[e0]
+            r = _div(dq_[e0], bq[e0])  # some filers tag a zero share count
             dilution_itm = max(0.0, r - 1) if plausible(r) else None
     anti, anti_end = None, None
     s, _ = series(cf, ["AntidilutiveSecuritiesExcludedFromComputationOfEarningsPerShareAmount"], "shares")

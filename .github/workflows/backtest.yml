@@ -11,9 +11,6 @@ on:
         description: "Only the largest N companies, for a quick test (blank = all; quick runs on main aren't published)"
         required: false
         default: ""
-  push:
-    branches: [trading-tool]
-    paths: ["tools/backtest.py", ".github/workflows/backtest.yml"]
 
 permissions:
   contents: write

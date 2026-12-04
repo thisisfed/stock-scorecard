@@ -634,7 +634,8 @@
       if (!body) return;
       var g = bt && bt.grades ? bt.grades.filter(function (y) { return y.grade === r.score.grade; })[0] : null;
       var gtxt = g && g.excess_12m != null ? '<div class="banner" style="padding:10px 0 0;border-top:1px solid var(--line);margin-top:12px"><span>Since ' + esc(bt.first.slice(0, 4)) +
-        ", stocks graded <b>" + esc(g.grade) + '</b> went on to return <b class="' + updn(g.excess_12m) + '">' + esc(spct(g.excess_12m)) + "</b> more than the average large company over the next 12 months, and beat the median " +
+        ", stocks graded <b>" + esc(g.grade) + "</b> went on to " + (g.excess_12m >= 0 ? "beat" : "trail") + ' the average large company by <b class="' + updn(g.excess_12m) + '">' +
+        esc(Math.abs(g.excess_12m * 100).toFixed(1)) + " percentage points</b> over the next 12 months, and beat the median " +
         esc(pct(g.beat_median_12m, 0)) + ' of the time.</span><a class="btn" href="/backtest" data-nav-link="backtest">Back-test</a></div>' : "";
       if (!hd || !hd.rows || hd.rows.length < 2) {
         body.innerHTML = '<p class="empty">' + esc(r.ticker) + " isn’t in the back-test, which covers the 1,000 largest US-listed companies by public float. Its live score is above.</p>" + gtxt;
@@ -1024,7 +1025,7 @@
         '<div class="kgrid"><div><div class="l">Top vs bottom fifth</div><div class="v ' + updn(spread) + '">' + esc(spread == null ? "n/a" : (spread >= 0 ? "+" : "−") + Math.abs(spread * 100).toFixed(1) + " pts") + '</div><div class="s">a year, compound</div></div>' +
         '<div><div class="l">Rank correlation (IC)</div><div class="v">' + (ic.mean_3m == null ? "n/a" : ic.mean_3m.toFixed(3)) + '</div><div class="s">score vs next 3 months, t = ' + (ic.t_3m == null ? "n/a" : ic.t_3m.toFixed(2)) + "</div></div>" +
         '<div><div class="l">Quarters IC above zero</div><div class="v">' + esc(pct(ic.positive_3m, 0)) + '</div><div class="s">12-month IC ' + (ic.mean_12m == null ? "n/a" : ic.mean_12m.toFixed(3)) + "</div></div>" +
-        '<div><div class="l">Coverage</div><div class="v">' + esc(pct(b.coverage, 0)) + '</div><div class="s">of each date’s top ' + b.top + " still trade and are scored</div></div></div></div>";
+        '<div><div class="l">Coverage</div><div class="v">' + esc(pct(b.coverage, 0)) + '</div><div class="s">of each date’s top ' + b.top.toLocaleString("en-GB") + " still trade and are scored</div></div></div></div>";
       h += '<div class="card"><div class="hd"><div><h2>Growth of $1, by score fifth</h2><p class="sub">Equal weight, rebought each quarter end, total return before costs and taxes</p></div>' +
         '<div class="seg" role="group" aria-label="Scale"><button type="button" data-scale="1" aria-pressed="true">Log</button><button type="button" data-scale="0" aria-pressed="false">Linear</button></div></div>' +
         '<div class="lwbox" id="bchart"></div><div class="legend" id="blegend" style="padding:8px 0 10px"></div></div>';
@@ -1049,7 +1050,7 @@
         '<div class="card"><div class="hd"><h2>Rank correlation, quarter by quarter</h2><span class="sub">score vs next 3 months</span></div><div class="lwbox sm" id="icchart"></div></div></div>';
       h += '<div class="card"><div class="hd"><h2>How the test works, and its limits</h2></div><div class="bd prose">' +
         "<p><b>Point in time.</b> On each quarter end (the ends of February, May, August and November, when most companies have reported the quarter before), every company is scored with exactly the same engine as the live site, using only the figures it had filed with the SEC by that day and that day's share price. Later restatements are ignored, and share prices are put back into the share units the company used at the time, so splits don't distort market values.</p>" +
-        "<p><b>No hindsight in the universe.</b> On each date the universe is the " + b.top + " largest companies by public float in annual reports already published by then, not today's largest.</p>" +
+        "<p><b>No hindsight in the universe.</b> On each date the universe is the " + b.top.toLocaleString("en-GB") + " largest companies by public float in annual reports already published by then, not today's largest.</p>" +
         "<p><b>Returns</b> are total returns with dividends, from that day's close to the close three (or twelve) months later, equal weight, before trading costs and taxes. The rank correlation (IC) compares the order of the scores with the order of the returns on each date: 0 means no link, 0.05 is typical of a useful factor.</p>" +
         "<p><b>Limits.</b> Companies that were later taken over or went bust have no free price history and drop out (" + esc(pct(1 - b.coverage, 0)) + " of each date's universe, on average): this flatters the low scores more than the high ones, because failures cluster there. The thresholds were set by judgement before this test was run, and haven't been tuned to it. Industry codes are today's. Past results don't predict future returns, and none of this is investment advice.</p>" +
         '<p>The code is in <a href="https://github.com/thisisfed/stock-scorecard/blob/main/tools/backtest.py" target="_blank" rel="noopener">tools/backtest.py</a>, and the run is on GitHub Actions every Saturday.</p></div></div>';
@@ -1102,7 +1103,7 @@
       if (s && s.rows && s.rows.length) {
         var top = s.rows.filter(function (r) { return (r[7] || 0) >= 1e10; }).sort(function (a, c) { return c[3] - a[3]; }).slice(0, 10);
         h += '<div class="card"><div class="hd"><h2>Highest scores, companies over $10bn</h2><a class="btn" href="/screener" data-nav-link="screener">Screener →</a></div><table class="minitable">' + top.map(function (r) {
-          return '<tr data-t="' + esc(r[0]) + '"><td class="t" style="color:var(--accent);font-weight:600">' + esc(r[0]) + '</td><td style="font-family:Inter,sans-serif;color:var(--muted2);text-align:left;max-width:240px;overflow:hidden;text-overflow:ellipsis">' + esc(r[1]) + "</td><td>" + scell(r[3]) + "</td><td>" + gcell(r[4]) +
+          return '<tr data-t="' + esc(r[0]) + '"><td class="t" style="color:var(--accent);font-weight:600">' + esc(r[0]) + '</td><td class="nmc" style="font-family:Inter,sans-serif;color:var(--muted2);text-align:left;max-width:240px;overflow:hidden;text-overflow:ellipsis">' + esc(r[1]) + "</td><td>" + scell(r[3]) + "</td><td>" + gcell(r[4]) +
             '</td><td class="' + updn(r[8]) + '">' + esc(spct(r[8])) + "</td></tr>";
         }).join("") + '</table><div class="chartnote"><span>Scored on ' + esc(date(s.date)) + " closing prices</span><span>Rebuilt every Saturday</span></div></div>";
       }
