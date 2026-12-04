@@ -45,6 +45,8 @@ class H(SimpleHTTPRequestHandler):
             return self.send_json(rows)
         if u.path == "/api/rules":
             return self.send_json(E.methodology())
+        if re.match(r"^/(screener|watchlist|backtest)/?$", u.path):
+            return self.send_body(open(os.path.join(ROOT, "index.html"), "rb").read(), "text/html; charset=utf-8")
         m = re.match(r"^/([A-Za-z0-9-]{1,12})(?:/vs/([A-Za-z0-9-]{1,12}))?/?$", u.path)
         if m and u.path != "/api":
             html = P.render(open(os.path.join(ROOT, "index.html"), encoding="utf-8").read(), P.norm(m.group(1)),

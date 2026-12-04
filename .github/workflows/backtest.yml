@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 330
     env:
-      MAX: ${{ github.event.inputs.max || (github.event_name == 'push' && '150' || '') }}
+      MAX: ${{ github.event.inputs.max }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

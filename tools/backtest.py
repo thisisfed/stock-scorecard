@@ -206,7 +206,7 @@ def price_block(h, day, end):
     return {"date": h["dates"][i], "price": closes[-1] * f, "high_52w": max(yr) * f, "low_52w": min(yr) * f,
             "return_1y": closes[-1] / closes[-253] - 1 if len(closes) >= 253 else None,
             "ma200": sum(closes[-200:]) / 200 * f if len(closes) >= 200 else None,
-            "currency": h["currency"], "source": "Yahoo Finance"}
+            "currency": h["currency"], "source": "Yahoo Finance", "close": closes[-1]}
 
 
 def forward(h, day, days):
@@ -357,7 +357,7 @@ def score_company(job):
         pil = {p["name"]: p["score"] for p in s["pillars"]}
         rows.append({"d": day, "s": s["overall"], "g": s["grade"], "p": [pil.get(n) for n in PILLAR_NAMES],
                      "sector": r["sector"]["key"], "sector_label": r["sector"]["label"], "model": r["model"],
-                     "mcap": r["facts"]["market_cap"], "price": px["price"], "ret1y": px["return_1y"],
+                     "mcap": r["facts"]["market_cap"], "price": px["price"], "c": px["close"], "ret1y": px["return_1y"],
                      "summary": s["summary"], "end": end,
                      "f3": forward(h, day, FWD["3m"]), "f12": forward(h, day, FWD["12m"])})
     return ticker, rows, None
@@ -603,7 +603,7 @@ def main():
     names = {v[0]: (v[1], v[2]) for v in by_cik.values()}
     screener = {"date": latest, "generated": res["generated"], "pillars": PILLAR_NAMES,
                 "cols": ["t", "name", "sector", "score", "grade", "pillars", "price", "mcap", "ret1y", "summary"],
-                "rows": [[r["t"], names[r["t"]][0], r["sector_label"], r["s"], r["g"], r["p"], r["price"], r["mcap"],
+                "rows": [[r["t"], names[r["t"]][0], r["sector_label"], r["s"], r["g"], r["p"], r["c"], r["mcap"],
                           r["ret1y"], r["summary"]] for r in now]}
     with open(os.path.join(a.out, "screener.json"), "w") as fh:
         json.dump(rnd(screener, 4), fh, separators=(",", ":"))
@@ -615,8 +615,8 @@ def main():
             continue
         keep.add(t)
         with open(os.path.join(a.out, "scores", f"{t}.json"), "w") as fh:
-            json.dump(rnd({"t": t, "pillars": PILLAR_NAMES, "cols": ["d", "s", "g", "p", "price", "f3", "f12"],
-                           "rows": [[r["d"], r["s"], r["g"], r["p"], r["price"], r["f3"], r["f12"]] for r in rs]}, 4),
+            json.dump(rnd({"t": t, "pillars": PILLAR_NAMES, "cols": ["d", "s", "g", "p", "price", "c", "f3", "f12"],
+                           "rows": [[r["d"], r["s"], r["g"], r["p"], r["price"], r["c"], r["f3"], r["f12"]] for r in rs]}, 4),
                       fh, separators=(",", ":"))
     for fn in os.listdir(os.path.join(a.out, "scores")):
         if fn.endswith(".json") and fn[:-5] not in keep and not a.max:
