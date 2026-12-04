@@ -324,12 +324,25 @@ def weighted_shares(cf, tags):
 
 
 # ---------------------------------------------------------------- prices
+# Every source returns daily bars (date, open, high, low, close, volume), oldest first; open/high/low/volume may be None.
+def _f(x):
+    try:
+        v = float(str(x).replace("$", "").replace(",", ""))
+        return v if math.isfinite(v) else None
+    except (TypeError, ValueError):
+        return None
+
+
 def _yahoo(host, sym):
     j = json.loads(get(f"https://{host}/v8/finance/chart/{sym}?range=2y&interval=1d", timeout=15))
     r = j["chart"]["result"][0]
     cur = (r.get("meta") or {}).get("currency")
-    rows = [(dt.datetime.fromtimestamp(t, dt.timezone.utc).date().isoformat(), float(c)) for t, c in
-            zip(r["timestamp"], r["indicators"]["quote"][0]["close"]) if c is not None]
+    q = r["indicators"]["quote"][0]
+    n = len(r["timestamp"])
+    col = lambda k: q.get(k) or [None] * n
+    rows = [(dt.datetime.fromtimestamp(t, dt.timezone.utc).date().isoformat(), _f(o), _f(h), _f(l), float(c), _f(v))
+            for t, o, h, l, c, v in zip(r["timestamp"], col("open"), col("high"), col("low"), col("close"), col("volume"))
+            if c is not None]
     return rows, cur
 
 
@@ -341,7 +354,7 @@ def _nasdaq(sym):
     rows = []
     for r in json.loads(txt)["data"]["tradesTable"]["rows"]:
         m, d, y = r["date"].split("/")
-        rows.append((f"{y}-{m}-{d}", float(r["close"].replace("$", "").replace(",", ""))))
+        rows.append((f"{y}-{m}-{d}", _f(r.get("open")), _f(r.get("high")), _f(r.get("low")), _f(r["close"]), _f(r.get("volume"))))
     return sorted(rows), "USD"
 
 
@@ -350,11 +363,34 @@ def _stooq(sym):
     if not txt.startswith("Date,"):
         raise ValueError("no CSV")
     cut = (dt.date.today() - dt.timedelta(days=740)).isoformat()
-    return [(l.split(",")[0], float(l.split(",")[4])) for l in txt.strip().splitlines()[1:] if l.split(",")[0] >= cut], "USD"
+    rows = []
+    for line in txt.strip().splitlines()[1:]:
+        p = line.split(",")
+        if p[0] >= cut and len(p) >= 5:
+            rows.append((p[0], _f(p[1]), _f(p[2]), _f(p[3]), float(p[4]), _f(p[5]) if len(p) > 5 else None))
+    return rows, "USD"
+
+
+def summarise_prices(rows, cur, name):
+    """The price block from daily bars: latest price, 52-week range, 1-year return, 200-day average, and the history
+    for the charts (closes for a year, full bars for two)."""
+    closes = [r[4] for r in rows]
+    yr = closes[-252:]
+    bars = []
+    for d, o, h, l, c, v in rows[-505:]:
+        o = o if o else c
+        h, l = max(x for x in (h, o, c) if x), min(x for x in (l, o, c) if x)
+        bars.append([d, round(o, 4), round(h, 4), round(l, 4), round(c, 4), int(v) if v else 0])
+    return {"date": rows[-1][0], "price": closes[-1], "high_52w": max(yr), "low_52w": min(yr),
+            "return_1y": closes[-1] / closes[-253] - 1 if len(closes) >= 253 else None,
+            "ma200": sum(closes[-200:]) / 200 if len(closes) >= 200 else None,
+            "change_1d": closes[-1] / closes[-2] - 1 if len(closes) >= 2 and closes[-2] else None,
+            "currency": cur or "USD", "source": name, "days": len(closes),
+            "history": [[r[0], round(r[4], 4)] for r in rows[-260:]], "bars": bars}
 
 
 def prices(sym):
-    """Daily closes: latest price, 52-week range, 1-year return, 200-day average."""
+    """Daily bars from the first source that answers, summarised by summarise_prices."""
     sources = [("Yahoo Finance", lambda: _yahoo("query1.finance.yahoo.com", sym)),
                ("Yahoo Finance", lambda: _yahoo("query2.finance.yahoo.com", sym)),
                ("Nasdaq", lambda: _nasdaq(sym)), ("Stooq", lambda: _stooq(sym))]
@@ -362,15 +398,10 @@ def prices(sym):
     for name, fetch in sources:
         try:
             rows, cur = fetch()
+            rows = [r for r in rows if r[4] and r[4] > 0]
             if len(rows) < 20:
                 raise ValueError(f"only {len(rows)} days")
-            closes = [c for _, c in rows]
-            yr = closes[-252:]
-            return {"date": rows[-1][0], "price": closes[-1], "high_52w": max(yr), "low_52w": min(yr),
-                    "return_1y": closes[-1] / closes[-253] - 1 if len(closes) >= 253 else None,
-                    "ma200": sum(closes[-200:]) / 200 if len(closes) >= 200 else None,
-                    "currency": cur or "USD", "source": name, "days": len(closes),
-                    "history": [[d, round(c, 4)] for d, c in rows[-260:]]}
+            return summarise_prices(rows, cur, name)
         except Exception as e:
             errors.append(f"{name}: {str(e)[:60]}")
     raise RuntimeError("; ".join(errors))
@@ -884,8 +915,10 @@ def build(ticker, cik, name, exchange, sub, cf, px, warnings, fx=None):
         "score": {"overall": overall, "grade": grade, "verdict": verdict, "reason": reason, "summary": summary,
                   "pillars": pillars,
                   "weights_used": wsum},
-        "price": {k: v for k, v in (px or {}).items() if k != "history"} or None,
+        "price": {k: v for k, v in (px or {}).items() if k not in ("history", "bars")} or None,
         "history": (px or {}).get("history"),
+        "bars": (px or {}).get("bars"),
+        "events": results_dates(sub),
         "facts": {"period_end": end, "balance_sheet_date": bs_end, "revenue_ttm": rev, "gross_profit_ttm": gp,
                   "operating_income_ttm": op, "net_income_ttm": ni, "fcf_ttm": fcf, "cash": cash, "debt": debt,
                   "equity": equity, "shares": shares, "shares_source": shares_src, "market_cap": mcap, "ev": ev,
@@ -896,6 +929,20 @@ def build(ticker, cik, name, exchange, sub, cf, px, warnings, fx=None):
         "warnings": warnings,
         "links": {"filings": f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik:010d}&type=10-&dateb=&owner=include&count=40"},
     }
+
+
+def results_dates(sub, days_back=760):
+    """When the company filed its quarterly and annual reports (for markers on the price chart), newest first."""
+    rec = ((sub or {}).get("filings") or {}).get("recent") or {}
+    forms, filed, period = rec.get("form") or [], rec.get("filingDate") or [], rec.get("reportDate") or []
+    cut = (dt.date.today() - dt.timedelta(days=days_back)).isoformat()
+    out, seen = [], set()
+    for i, f in enumerate(forms):
+        base = (f or "").split("/")[0]
+        if base in FILING_FORMS and i < len(filed) and filed[i] >= cut and filed[i] not in seen:
+            seen.add(filed[i])
+            out.append({"date": filed[i], "form": f, "period": period[i] if i < len(period) else None})
+    return out
 
 
 def score_ticker(raw):
