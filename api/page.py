@@ -1,4 +1,5 @@
-"""GET /AAPL or /AAPL/vs/MSFT (rewritten to /api/page) -> the page, with link-preview tags for that score.
+"""GET /AAPL, /AAPL/vs/MSFT, /screener, /backtest or /watchlist (rewritten to /api/page) -> the page, with link-preview
+tags for it (absolute addresses: X and others ignore relative ones).
 Chat apps and social sites don't run the page's script, so the title and share image are put in the HTML here."""
 import html
 import os
@@ -24,8 +25,22 @@ def norm(t):
     return t if OK.match(t) else ""
 
 
-def meta(t, vs, origin):
-    if vs:
+VIEWS = {
+    "screener": ("Stock screener: the 1,000 largest US stocks, scored 0–10",
+                 "Every large US-listed company scored 0–10 on growth, profitability, balance sheet, dilution, valuation and momentum. Filter, sort and export."),
+    "backtest": ("Back-test: has a high score meant better returns?",
+                 "The score rerun point in time on every quarter since 2013 for the 1,000 largest US companies, and what the shares did next."),
+    "watchlist": ("Your watchlist: live 0–10 scores for the stocks you follow",
+                  "Keep a list of US stocks with live 0–10 scores, prices and charts, saved in your browser."),
+}
+
+
+def meta(t, vs, origin, view=""):
+    if view in VIEWS:
+        title, desc = VIEWS[view]
+        title += " | Stock Scorecard"
+        path, img = f"/{view}", f"/api/og?view={view}"
+    elif vs:
         title = f"{t} vs {vs}: Stock Scorecard"
         desc = f"{t} and {vs} scored side by side, 0–10 on growth, profitability, balance sheet, dilution, valuation and momentum."
         path, img = f"/{t}/vs/{vs}", f"/api/og?t={t}&vs={vs}"
@@ -43,19 +58,21 @@ def meta(t, vs, origin):
             f'<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="{e(origin + img)}">')
 
 
-def render(page, t, vs, origin):
+def render(page, t, vs, origin, view=""):
     a, b = page.find(START), page.find(END)
     if a < 0 or b < a:
         return page
-    return page[:a] + START + "\n" + meta(t, vs, origin) + "\n" + page[b:]
+    return page[:a] + START + "\n" + meta(t, vs, origin, view) + "\n" + page[b:]
 
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         t, vs = norm((q.get("t") or [""])[0]), norm((q.get("vs") or [""])[0])
+        view = (q.get("view") or [""])[0].lower()
+        view = view if view in VIEWS else ""
         page = _read_page()
-        if not page or not t:  # can't build it here: let the static page do the work
+        if not page or not (t or view):  # can't build it here: let the static page do the work
             self.send_response(302)
             self.send_header("Location", "/" + ("?t=" + t + ("&vs=" + vs if vs else "") if t else ""))
             self.send_header("Cache-Control", "no-store")
@@ -63,7 +80,7 @@ class handler(BaseHTTPRequestHandler):
             return
         host = self.headers.get("x-forwarded-host") or self.headers.get("host") or "stock-scorecard-eosin.vercel.app"
         proto = self.headers.get("x-forwarded-proto") or "https"
-        data = render(page, t, vs if vs and vs != t else "", f"{proto}://{host}").encode()
+        data = render(page, "" if view else t, "" if view else (vs if vs and vs != t else ""), f"{proto}://{host}", view).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400")

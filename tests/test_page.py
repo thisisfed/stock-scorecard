@@ -13,6 +13,10 @@ assert "<title>AAPL scored 0–10: Stock Scorecard</title>" in out and 'content=
 assert out.count("<title>") == html.count("<title>") and "Any stock," in out
 out = P.render(html, "AAPL", "MSFT", "https://x.app")
 assert "AAPL vs MSFT" in out and "/api/og?t=AAPL&amp;vs=MSFT" in out and 'href="https://x.app/AAPL/vs/MSFT"' in out
+out = P.render(html, "", "", "https://x.app", "screener")
+assert "Stock screener" in out and 'content="https://x.app/api/og?view=screener"' in out and 'href="https://x.app/screener"' in out
+assert 'name="twitter:image" content="https://x.app/api/og?view=screener"' in out
+assert 'content="https://stock-scorecard-eosin.vercel.app/api/og"' in html and 'content="/api/og"' not in html  # absolute on the home page too
 assert P.norm("brk.b") == "BRK-B" and P.norm("<script>") == "SCRIPT" and P.norm("") == ""
 print("page meta OK")
 

@@ -22,7 +22,7 @@
   "rewrites": [
     {
       "source": "/:view(screener|watchlist|backtest)",
-      "destination": "/index.html"
+      "destination": "/api/page?view=:view"
     },
     {
       "source": "/:a([A-Za-z0-9-]{1,12})/vs/:b([A-Za-z0-9-]{1,12})",

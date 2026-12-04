@@ -27,6 +27,17 @@ for path, want in (("/", b"Stock Scorecard"), ("/AAPL", b"Stock Scorecard"), ("/
     ok = st == 200 and want in body
     fails += not ok
     print(f"{'OK  ' if ok else 'FAIL'} {path:<14} {st} {s:.1f}s")
+for path, want in (("/screener", b"/api/og?view=screener"), ("/backtest", b"/api/og?view=backtest"), ("/AAPL", b"/api/og?t=AAPL"),
+                   ("/", b'twitter:image" content="https://')):
+    st, body, h, s = fetch(path)
+    ok = st == 200 and want in body and b'content="/api/og' not in body
+    fails += not ok
+    print(f"{'OK  ' if ok else 'FAIL'} preview tags {path:<10} {st}")
+for q in ("", "view=screener", "view=backtest", "view=watchlist", "t=AAPL", "t=AAPL&vs=MSFT"):
+    st, body, h, s = fetch("/api/og?" + q)
+    ok = st == 200 and body[:4] == b"\x89PNG" and len(body) > 20000
+    fails += not ok
+    print(f"{'OK  ' if ok else 'FAIL'} image /api/og?{q:<16} {st} {s:.1f}s {len(body) // 1024} KB")
 st, body, h, s = fetch("/api/tickers")
 rows = json.loads(body or b"[]") if st == 200 else []
 ok = st == 200 and len(rows) > 5000
